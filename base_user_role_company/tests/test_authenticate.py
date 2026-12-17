@@ -48,7 +48,9 @@ class TestAuthenticate(TransactionCase):
             "password": "auth_test_pass_1",
             "type": "password",
         }
-        auth_info = self.env["res.users"].authenticate(credential, {})
+        auth_info = self.env["res.users"].authenticate(
+            credential, {"interactive": True}
+        )
         self.assertIsInstance(auth_info, dict)
         self.assertEqual(auth_info.get("uid"), self.user_with_roles.id)
         self.user_with_roles.invalidate_recordset(["group_ids"])
@@ -61,6 +63,8 @@ class TestAuthenticate(TransactionCase):
             "password": "auth_test_pass_2",
             "type": "password",
         }
-        auth_info = self.env["res.users"].authenticate(credential, {})
+        auth_info = self.env["res.users"].authenticate(
+            credential, {"interactive": True}
+        )
         self.assertIsInstance(auth_info, dict)
         self.assertEqual(auth_info.get("uid"), self.user_no_roles.id)

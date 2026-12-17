@@ -1,9 +1,12 @@
 # Copyright 2021 Open Source Integrators
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl).
 
+from psycopg2 import IntegrityError
+
 from odoo import Command
 from odoo.exceptions import ValidationError
 from odoo.tests.common import TransactionCase
+from odoo.tools import mute_logger
 
 
 class TestUserRoleCompany(TransactionCase):
@@ -111,16 +114,17 @@ class TestUserRoleCompany(TransactionCase):
             self.company1,
             "Guard: test_user main company must be company1 for this test to be valid",
         )
-        # roles active for company1: roleA (global), roleB (company1), roleC (company1 line)
+        # roles active for company1: roleA (global), roleB (company1),
+        # roleC (company1 line)
         enabled = self.test_user._get_enabled_roles()
         role_ids = enabled.mapped("role_id")
         self.assertIn(self.roleA, role_ids)
         self.assertIn(self.roleB, role_ids)
         self.assertIn(self.roleC, role_ids)
         # roleC line scoped to company2 should NOT be active under company1 alone
-        enabled_companies = enabled.filtered(
-            lambda l: l.role_id == self.roleC
-        ).mapped("company_id")
+        enabled_companies = enabled.filtered(lambda l: l.role_id == self.roleC).mapped(
+            "company_id"
+        )
         self.assertNotIn(self.company2, enabled_companies)
 
     def test_160_check_role_company_secondary_ok(self):
@@ -135,16 +139,19 @@ class TestUserRoleCompany(TransactionCase):
 
     def test_170_role_uniq_same_company_blocked(self):
         "Assigning the same role to the same company twice raises an error"
-        with self.assertRaises(Exception):
-            with self.env.cr.savepoint():
-                self.env["res.users.role.line"].create(
-                    {
-                        "user_id": self.test_user.id,
-                        "role_id": self.roleB.id,
-                        "company_id": self.company1.id,
-                    }
-                )
-                self.env.flush_all()
+        with (
+            self.assertRaises(IntegrityError),
+            mute_logger("odoo.sql_db"),
+            self.env.cr.savepoint(),
+        ):
+            self.env["res.users.role.line"].create(
+                {
+                    "user_id": self.test_user.id,
+                    "role_id": self.roleB.id,
+                    "company_id": self.company1.id,
+                }
+            )
+            self.env.flush_all()
 
     def test_180_role_uniq_different_company_allowed(self):
         "Assigning the same role to different companies succeeds"
@@ -157,7 +164,5 @@ class TestUserRoleCompany(TransactionCase):
                 "company_id": self.company1.id,
             }
         )
-        lines = self.test_user.role_line_ids.filtered(
-            lambda l: l.role_id == self.roleA
-        )
+        lines = self.test_user.role_line_ids.filtered(lambda l: l.role_id == self.roleA)
         self.assertEqual(len(lines), 2)
